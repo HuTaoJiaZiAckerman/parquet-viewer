@@ -3,458 +3,169 @@ import sys
 import os
 import webbrowser
 import time
-import threading
-import http.server
 import json
-import urllib.parse
 
 PORT = 8765
-
-try:
-    import polars as pl
-except ImportError:
-    print("Error: polars not installed.")
-    print("Please run: pip install polars")
-    input("Press Enter to exit...")
-    sys.exit(1)
+CONFIG_FILE = "parquet_viewer_config.json"
 
 
-# ========== Server Code (embedded) ==========
-
-class Handler(http.server.SimpleHTTPRequestHandler):
-    def do_OPTIONS(self):
-        self.send_response(200)
-        self._cors()
-        self.end_headers()
-
-    def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-
-    def _json(self, data, status=200):
-        body = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
-        self.send_response(status)
-        self._cors()
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", len(body))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _read_body(self):
-        return json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
-
-    def do_GET(self):
-        parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/tree":
-            self._handle_tree(parsed)
-        elif parsed.path == "/api/preview":
-            self._handle_preview(parsed)
-        elif parsed.path == "/api/pick-folder":
-            self._handle_pick_folder()
-        elif parsed.path == "/api/pick-file":
-            self._handle_pick_file()
-        elif parsed.path == "/api/stop":
-            self._handle_stop()
-        elif parsed.path == "/":
-            self._serve_file("index.html")
-        else:
-            p = parsed.path.lstrip("/")
-            if os.path.isfile(p):
-                self._serve_file(p)
-            else:
-                self.send_error(404)
-
-    def do_POST(self):
-        parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/api/query":
-            self._handle_query()
-        else:
-            self.send_error(404)
-
-    def _serve_file(self, filename):
-        try:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            if getattr(sys, 'frozen', False):
-                base_dir = sys._MEIPASS
-            filepath = os.path.join(base_dir, filename)
-            with open(filepath, "rb") as f:
-                content = f.read()
-            self.send_response(200)
-            ct = "text/html; charset=utf-8" if filename.endswith(".html") else "application/octet-stream"
-            self.send_header("Content-Type", ct)
-            self.send_header("Content-Length", len(content))
-            self.end_headers()
-            self.wfile.write(content)
-        except FileNotFoundError:
-            self.send_error(404)
-
-    def _handle_tree(self, parsed):
-        params = urllib.parse.parse_qs(parsed.query)
-        root = params.get("path", [os.path.expanduser("~")])[0]
-        depth = int(params.get("depth", ["1"])[0])
-        if not os.path.isdir(root):
-            return self._json({"error": f"Not a directory: {root}"}, 400)
-        self._json(_build_tree(root, depth))
-
-    def _handle_pick_folder(self):
-        result = {"path": None}
-        def _pick():
-            import tkinter as tk
-            from tkinter import filedialog
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes("-topmost", True)
-            result["path"] = filedialog.askdirectory(title="Select Root Directory")
-            root.destroy()
-        t = threading.Thread(target=_pick)
-        t.start()
-        t.join(timeout=120)
-        if result["path"]:
-            self._json({"path": result["path"]})
-        else:
-            self._json({"path": None})
-
-    def _handle_pick_file(self):
-        result = {"path": None}
-        def _pick():
-            import tkinter as tk
-            from tkinter import filedialog
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes("-topmost", True)
-            result["path"] = filedialog.askopenfilename(
-                title="Select Parquet File",
-                filetypes=[("Parquet files", "*.parquet *.parq *.pq"), ("All files", "*.*")]
-            )
-            root.destroy()
-        t = threading.Thread(target=_pick)
-        t.start()
-        t.join(timeout=120)
-        if result["path"]:
-            self._json({"path": result["path"]})
-        else:
-            self._json({"path": None})
-
-    def _handle_stop(self):
-        self._json({"message": "Server shutting down"})
-        def _do_stop():
-            import time
-            time.sleep(0.5)
-            os._exit(0)
-        threading.Thread(target=_do_stop, daemon=True).start()
-
-    def _handle_preview(self, parsed):
-        params = urllib.parse.parse_qs(parsed.query)
-        path = params.get("path", [None])[0]
-        n = int(params.get("n", ["20"])[0])
-        if not path or not os.path.isfile(path):
-            return self._json({"error": f"File not found: {path}"}, 404)
-        try:
-            lf = pl.scan_parquet(path)
-            schema = lf.collect_schema()
-            df = lf.head(n).collect()
-            self._json({
-                "columns": df.columns,
-                "dtypes": [str(d) for d in df.dtypes],
-                "data": df.to_dicts(),
-                "total_rows": len(df),
-                "schema": {k: str(v) for k, v in schema.items()},
-            })
-        except Exception as e:
-            self._json({"error": str(e)}, 400)
-
-    def _handle_query(self):
-        try:
-            body = self._read_body()
-            scan_path = body.get("scan_path")
-            commands = body.get("commands", "")
-            if not scan_path:
-                return self._json({"error": "No scan_path. Click a parquet file first."}, 400)
-
-            lower = commands.lower()
-            has_filter = "filter" in lower or "where" in lower or "head" in lower or "limit" in lower or "slice" in lower or "tail" in lower
-            has_collect = "collect" in lower
-            warn = has_collect and not has_filter
-
-            result = _execute_lazy(scan_path, commands)
-            if warn:
-                result["warning"] = "No filter/head/limit detected. collect loads all matching data into memory."
-            self._json(result)
-        except Exception as e:
-            self._json({"error": str(e)}, 400)
-
-    def log_message(self, fmt, *args):
-        pass
-
-
-def _build_tree(path, depth=1):
-    name = os.path.basename(path) or path
-    if os.path.isfile(path):
-        return {"name": name, "path": path, "type": "file", "size": os.path.getsize(path)}
-    if not os.path.isdir(path):
-        return {"name": name, "path": path, "type": "unknown"}
-    node = {"name": name, "path": path, "type": "directory", "children": []}
-    if depth <= 0:
-        return node
-    try:
-        entries = sorted(os.listdir(path), key=lambda x: (not os.path.isdir(os.path.join(path, x)), x.lower()))
-    except PermissionError:
-        return node
-    for entry in entries:
-        if entry.startswith("."):
-            continue
-        full = os.path.join(path, entry)
-        if os.path.isdir(full):
-            node["children"].append(_build_tree(full, depth - 1))
-        elif entry.endswith((".parquet", ".parq", ".pq")):
-            node["children"].append({
-                "name": entry, "path": full, "type": "file",
-                "size": os.path.getsize(full),
-            })
-    return node
-
-
-_SIMPLE_CMDS = {
-    "head", "tail", "limit", "slice", "select", "filter", "where",
-    "sort", "with_column", "with_columns", "collect", "fetch",
-    "schema", "columns", "count", "describe", "unique", "drop", "rename",
-}
-
-
-def _is_simple_command(low):
-    first_word = low.split()[0] if low.split() else ""
-    cmd_name = first_word.split("(")[0]
-    return cmd_name in _SIMPLE_CMDS
-
-
-def _parse_blocks(commands):
-    lines = commands.split("\n")
-    blocks = []
-    current = []
-    is_chain = []
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            if current:
-                blocks.append(_join_block(current, is_chain))
-                current = []
-                is_chain = []
-            continue
-        continuation = (
-            stripped.startswith(".") or
-            stripped.startswith(")") or
-            (line and line[0] in " \t" and current)
-        )
-        if continuation and current:
-            current.append(stripped)
-            is_chain.append(True)
-        else:
-            if current:
-                blocks.append(_join_block(current, is_chain))
-            current = [stripped]
-            is_chain = [False]
-    if current:
-        blocks.append(_join_block(current, is_chain))
-    return blocks
-
-
-def _join_block(lines, is_chain):
-    parts = []
-    for i, line in enumerate(lines):
-        if i > 0 and is_chain[i]:
-            parts.append(line)
-        else:
-            if parts:
-                parts.append("\n")
-            parts.append(line)
-    return "".join(parts)
-
-
-def _execute_lazy(scan_path, commands):
-    lf = pl.scan_parquet(scan_path)
-    blocks = _parse_blocks(commands)
-    if not blocks:
-        df = lf.head(20).collect()
-        return {"type": "table", "columns": df.columns, "dtypes": [str(d) for d in df.dtypes],
-                "data": df.to_dicts(), "total_rows": len(df)}
-
-    ns = {"__builtins__": {}, "pl": pl, "col": pl.col, "lf": lf}
-
-    for block in blocks:
-        text = block.strip()
-        low = text.lower()
-
-        if low == "help":
-            return {"type": "text", "text": _HELP_TEXT}
-
-        if _is_simple_command(low):
-            result = _run_simple_command(lf, text, ns)
-            if isinstance(result, dict):
-                return result
-            lf = result
-        else:
-            if text.startswith("."):
-                text = "lf" + text
-            elif not text.startswith("lf.") and not text.startswith("pl."):
-                text = "lf." + text
-            try:
-                result = eval(text, {"__builtins__": {}}, ns)
-                if isinstance(result, pl.LazyFrame):
-                    lf = result
-                elif isinstance(result, pl.DataFrame):
-                    return {"type": "table", "columns": result.columns,
-                            "dtypes": [str(d) for d in result.dtypes],
-                            "data": result.to_dicts(), "total_rows": len(result)}
-            except Exception as e:
-                raise ValueError(f"Expression error: {e}\n\nBlock:\n{text}")
-
-    df = lf.head(100).collect()
-    return {"type": "table", "columns": df.columns, "dtypes": [str(d) for d in df.dtypes],
-            "data": df.to_dicts(), "total_rows": len(df), "truncated": True}
-
-
-def _run_simple_command(lf, text, ns):
-    low = text.lower()
-    if low.startswith("head"):
-        n = int(text.split()[1]) if len(text.split()) > 1 else 20
-        return lf.head(n)
-    elif low.startswith("limit") or low.startswith("slice"):
-        parts = text.split()
-        return lf.limit(int(parts[1]))
-    elif low.startswith("tail"):
-        n = int(text.split()[1]) if len(text.split()) > 1 else 20
-        return lf.tail(n)
-    elif low.startswith("select"):
-        expr = text[len("select"):].strip()
-        cols = [c.strip() for c in expr.split(",")]
-        return lf.select([pl.col(c) for c in cols if c])
-    elif low.startswith("filter") or low.startswith("where"):
-        kw = "filter" if low.startswith("filter") else "where"
-        expr = text[len(kw):].strip()
-        return lf.filter(eval(expr, ns))
-    elif low.startswith("sort"):
-        parts = text[len("sort"):].strip().split(",")
-        by = parts[0].strip()
-        desc = "desc" in low
-        return lf.sort(by, descending=desc)
-    elif low.startswith("with_column") or low.startswith("with_columns"):
-        kw = "with_columns" if low.startswith("with_columns") else "with_column"
-        expr = text[len(kw):].strip()
-        return lf.with_columns(eval(expr, ns))
-    elif low == "collect" or low == "fetch all":
-        df = lf.collect()
-        return {"type": "table", "columns": df.columns, "dtypes": [str(d) for d in df.dtypes],
-                "data": df.to_dicts(), "total_rows": len(df)}
-    elif low == "schema":
-        s = lf.collect_schema()
-        lines_out = [f"  {k}: {v}" for k, v in s.items()]
-        return {"type": "text", "text": "Schema:\n" + "\n".join(lines_out)}
-    elif low == "columns":
-        cols = lf.collect_schema().names()
-        return {"type": "text", "text": "Columns:\n" + "\n".join(f"  {c}" for c in cols)}
-    elif low == "count":
-        c = lf.select(pl.len()).collect().item()
-        return {"type": "text", "text": f"Row count: {c}"}
-    elif low.startswith("describe"):
-        df = lf.describe().collect()
-        return {"type": "table", "columns": df.columns, "dtypes": [str(d) for d in df.dtypes],
-                "data": df.to_dicts(), "total_rows": len(df)}
-    elif low.startswith("unique"):
-        parts = text[len("unique"):].strip()
-        if parts:
-            return lf.unique(subset=[c.strip() for c in parts.split(",")])
-        return lf.unique()
-    elif low.startswith("drop"):
-        cols = [c.strip() for c in text[len("drop"):].strip().split(",")]
-        return lf.drop([c for c in cols if c])
-    elif low.startswith("rename"):
-        expr = text[len("rename"):].strip()
-        mapping = eval(expr, {"__builtins__": {}}, {})
-        return lf.rename(mapping)
-    else:
-        raise ValueError(f"Unknown command: '{text}'. Type 'help' for usage.")
-
-
-_HELP_TEXT = """\
-Parquet Query DSL (polars-powered)
-===================================
-
-File: click a .parquet file in the tree to set it as scan target.
-
-Two input styles supported:
-
-Style 1 - Simple commands (one per line):
-  head [N]                  First N rows (default 20)
-  tail [N]                  Last N rows
-  limit N / slice N         Limit to N rows
-  select col1, col2         Select columns
-  filter <expr>             Filter rows
-  where <expr>              Alias for filter
-  sort col [desc]           Sort by column
-  with_columns <expr>       Add/modify columns
-  unique [col1, col2]       Deduplicate
-  drop col1, col2           Remove columns
-  rename {"old": "new"}     Rename columns
-  describe                  Summary statistics
-  schema                    Show column types
-  columns                   List column names
-  count                     Row count
-  collect                   Execute and return ALL rows (use with caution!)
-
-Style 2 - Polars expressions (multi-line, method chains):
-  group_by('col1', 'col2')
-  .agg(
-    pl.col('x').sum().alias('x_sum'),
-    pl.col('y').mean().alias('y_mean')
-  )
-  .sort('x_sum', descending=True)
-  .head(10)
-
-  lf.filter(col('age') > 30).select(['name', 'age'])
-
-  Any valid polars LazyFrame expression works.
-  Variables available: lf (LazyFrame), pl (polars), col (pl.col)
-
-Filter expressions use col('name') or pl.col('name'):
-  filter col('age') > 30
-  filter (col('city') == 'NYC') & (col('age') > 25)
-  filter col('name').str.starts_with('A')
-  filter col('value').is_between(10, 100)
-
-Without filter/head/limit, collect triggers a memory warning.
-Non-collect queries auto-limit to 100 rows."""
-
-
-# ========== Launcher Code ==========
-
-def run_server():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+def get_base_dir():
     if getattr(sys, 'frozen', False):
-        os.chdir(sys._MEIPASS)
-    
-    with http.server.HTTPServer(("", PORT), Handler) as httpd:
-        httpd.serve_forever()
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def load_config():
+    base = get_base_dir()
+    config_path = os.path.join(base, CONFIG_FILE)
+    if os.path.isfile(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except:
+            pass
+    return {}
+
+
+def save_config(config):
+    base = get_base_dir()
+    config_path = os.path.join(base, CONFIG_FILE)
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(config, f, ensure_ascii=False, indent=2)
+
+
+def ask_python_path():
+    import tkinter as tk
+    from tkinter import filedialog, messagebox
+
+    root = tk.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    root.title("Parquet Viewer - Select Python")
+
+    messagebox.showinfo(
+        "Parquet Viewer",
+        "Welcome!\n\n"
+        "Please select your Python interpreter (python.exe)\n"
+        "that has polars installed.\n\n"
+        "If you don't have polars, install it first:\n"
+        "  pip install polars"
+    )
+
+    python_path = filedialog.askopenfilename(
+        title="Select Python Interpreter",
+        filetypes=[
+            ("Python executable", "python.exe pythonw.exe"),
+            ("All files", "*.*")
+        ],
+        initialdir=os.path.expanduser("~")
+    )
+
+    root.destroy()
+    return python_path
+
+
+def validate_python(python_path):
+    if not python_path or not os.path.isfile(python_path):
+        return False, "Python executable not found"
+
+    try:
+        result = subprocess.run(
+            [python_path, "-c", "import polars; print(polars.__version__)"],
+            capture_output=True, text=True, timeout=10
+        )
+        if result.returncode == 0:
+            return True, result.stdout.strip()
+        else:
+            stderr = result.stderr.strip()
+            if "polars" in stderr.lower():
+                return False, "polars not installed.\n\nRun: pip install polars"
+            return False, stderr or "Unknown error"
+    except subprocess.TimeoutExpired:
+        return False, "Python command timed out"
+    except Exception as e:
+        return False, str(e)
+
+
+def start_server(python_path):
+    base = get_base_dir()
+    server_script = os.path.join(base, "server.py")
+
+    if not os.path.isfile(server_script):
+        import tkinter as tk
+        from tkinter import messagebox
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        messagebox.showerror(
+            "Error",
+            f"server.py not found!\n\nExpected at:\n{server_script}\n\n"
+            "Please make sure server.py and index.html are in the same directory as this executable."
+        )
+        root.destroy()
+        sys.exit(1)
+
+    CREATE_NO_WINDOW = 0x08000000
+    proc = subprocess.Popen(
+        [python_path, server_script],
+        creationflags=CREATE_NO_WINDOW,
+        cwd=base,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL
+    )
+    return proc
 
 
 def main():
-    # Start server in background
-    server_thread = threading.Thread(target=run_server, daemon=True)
-    server_thread.start()
+    base = get_base_dir()
+    os.chdir(base)
 
-    # Wait for server to start
-    time.sleep(1)
+    # Load saved config
+    config = load_config()
+    python_path = config.get("python_path")
+
+    # Validate saved path
+    if python_path:
+        valid, message = validate_python(python_path)
+        if not valid:
+            python_path = None
+
+    # Ask user if no valid path
+    if not python_path:
+        python_path = ask_python_path()
+        if not python_path:
+            sys.exit(0)
+
+        valid, message = validate_python(python_path)
+        if not valid:
+            import tkinter as tk
+            from tkinter import messagebox
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            messagebox.showerror("Invalid Python", f"Selected Python is not valid:\n\n{message}")
+            root.destroy()
+            sys.exit(1)
+
+        # Save for next time
+        config["python_path"] = python_path
+        save_config(config)
+
+    # Start server
+    proc = start_server(python_path)
+
+    # Wait for server
+    time.sleep(2)
 
     # Open browser
     webbrowser.open(f"http://localhost:{PORT}")
 
-    # Keep main thread alive
+    # Wait for process
     try:
-        while True:
-            time.sleep(1)
+        proc.wait()
     except KeyboardInterrupt:
-        print("\nShutting down...")
-        os._exit(0)
+        proc.terminate()
+        sys.exit(0)
 
 
 if __name__ == "__main__":

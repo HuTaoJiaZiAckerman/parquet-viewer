@@ -46,6 +46,7 @@ test_data/
 # Build artifacts
 *.spec
 ParquetViewer.exe
+parquet_viewer_config.json
 
 # Logs
 *.log

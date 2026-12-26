@@ -10,21 +10,25 @@ A lightweight web-based Parquet file viewer with lazy evaluation and polars-powe
 - **Query Engine** - Execute polars expressions with automatic memory warnings
 - **CodeMirror Editor** - Python syntax highlighting, auto-completion, auto-indent
 - **Dark/Light Theme** - macOS-style UI with Catppuccin Mocha and Apple system colors
-- **Standalone EXE** - No Python installation required (Windows)
+- **Lightweight EXE** - Only 10MB, uses your existing Python installation
 
 ## Quick Start
 
-### Windows (Standalone EXE)
+### Windows (Using EXE)
 
-**No Python required!** The executable includes everything (Python + polars + server).
+**Requirements:**
+- Python 3.10+ with polars installed (`pip install polars`)
 
-1. Download `ParquetViewer.exe` from [Releases](https://github.com/HuTaoJiaZiAckerman/parquet-viewer/releases)
-2. Double-click to launch
-3. Browser opens automatically at http://localhost:8765
-4. Click "Browse" to select a directory containing `.parquet` files
-5. Click a file to preview, then use the query editor below
+**Setup:**
+1. Download `ParquetViewer.exe`, `server.py`, and `index.html` from [Releases](https://github.com/HuTaoJiaZiAckerman/parquet-viewer/releases)
+2. Put all three files in the **same directory**
+3. Double-click `ParquetViewer.exe`
+4. First launch: Select your `python.exe` that has polars installed
+5. Browser opens automatically at http://localhost:8765
+6. Click "Browse" to select a directory containing `.parquet` files
+7. Click a file to preview, then use the query editor below
 
-**Note:** First launch may take a few seconds as the embedded server starts.
+**Note:** Python path is saved for future launches. You only need to select it once.
 
 ### From Source (Development)
 
@@ -37,7 +41,7 @@ cd parquet-viewer
 pip install polars
 
 # Run server
-python launcher.py
+python server.py
 
 # Open browser
 # http://localhost:8765
@@ -48,6 +52,13 @@ python launcher.py
 ```bash
 # Install PyInstaller
 pip install pyinstaller
+
+# Build lightweight executable (~10MB, no Python bundled)
+pyinstaller --onefile --windowed --name ParquetViewer launcher.py
+
+# Executable will be in dist/ParquetViewer.exe
+# Distribute with server.py and index.html in the same directory
+```
 
 # Build standalone executable (includes polars ~230MB)
 pyinstaller --onefile --windowed --add-data "index.html;." --name ParquetViewer launcher.py
@@ -111,23 +122,27 @@ help                      # Show help
 
 ```
 parquet-viewer/
-├── launcher.py         # Standalone launcher (server + UI embedded)
+├── ParquetViewer.exe   # Lightweight launcher (10MB)
+├── server.py           # Python backend (polars + http.server)
 ├── index.html          # Frontend (CodeMirror 6 editor)
-├── ParquetViewer.exe   # Pre-built Windows executable (230MB)
+├── launcher.py         # EXE source code
 ├── start.bat           # Windows batch launcher (for development)
 └── README.md           # This file
 ```
 
+**Important:** `ParquetViewer.exe`, `server.py`, and `index.html` must be in the **same directory**.
+
 ## Requirements
 
-### For EXE users:
-- Windows 10/11
-- No Python installation needed
+- **Python 3.10+** with polars installed (`pip install polars`)
+- **tkinter** (for file picker, included with Python)
+- **Windows 10/11**
 
-### For development:
-- Python 3.10+
-- polars >= 1.0
-- tkinter (for file picker, included with Python)
+### Python Path Configuration
+
+On first launch, `ParquetViewer.exe` will ask you to select your `python.exe` that has polars installed. The path is saved to `parquet_viewer_config.json` for future launches.
+
+To change Python path, delete `parquet_viewer_config.json` and restart the exe.
 
 ## License
 

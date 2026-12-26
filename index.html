@@ -106,6 +106,9 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
 .cmd-editor-wrap .cm-tooltip{background:var(--surface2)!important;border:1px solid var(--border)!important;color:var(--text)!important;font-family:Consolas,'Courier New',monospace!important}
 .cmd-editor-wrap .cm-tooltip-autocomplete>ul>li{font-family:Consolas,'Courier New',monospace!important}
 .cmd-editor-wrap .cm-tooltip-autocomplete>ul>li[aria-selected]{background:var(--active)!important}
+.cmd-textarea-fallback{width:100%;min-height:80px;max-height:200px;padding:10px 16px;background:var(--bg);border:none;border-bottom:1px solid var(--border);color:var(--text);font-family:Consolas,'Courier New',monospace;font-size:13px;line-height:1.6;resize:vertical;outline:none;overflow:auto}
+.cmd-textarea-fallback:focus{background:var(--surface)}
+.cmd-textarea-fallback::placeholder{color:var(--text3)}
 .cmd-foot{padding:4px 16px 8px;display:flex;align-items:center;gap:8px}
 .btn{padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
 .btn-p{background:var(--accent);color:#1e1e2e}
@@ -165,7 +168,8 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
     <span class="pl">&gt;</span>
     <span class="sp" id="scanInfo">no file selected</span>
   </div>
-  <div class="cmd-editor-wrap" id="cmdEditor"></div>
+  <textarea class="cmd-textarea-fallback" id="cmdTextarea" placeholder="Type commands... (head, filter, select, schema, collect, help)" rows="4" spellcheck="false"></textarea>
+  <div class="cmd-editor-wrap" id="cmdEditor" style="display:none"></div>
   <div class="cmd-foot">
     <button class="btn btn-p" onclick="runCmd()">Run</button>
     <button class="btn btn-s" onclick="clearCmd()">Clear</button>
@@ -252,56 +256,91 @@ function getCompletions(context) {
 }
 
 let editorView;
+let useFallback = true; // 默认使用 textarea
 
 function createEditor() {
   const parent = document.getElementById("cmdEditor");
+  const textarea = document.getElementById("cmdTextarea");
   if (!parent) return;
 
-  const state = EditorState.create({
-    doc: "",
-    extensions: [
-      python(),
-      autocompletion({ override: [getCompletions] }),
-      closeBrackets(),
-      bracketMatching(),
-      indentOnInput(),
-      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-      history(),
-      keymap.of([
-        ...defaultKeymap,
-        ...historyKeymap,
-        ...completionKeymap,
-        ...closeBracketsKeymap,
-        indentWithTab,
-        { key: "Ctrl-Enter", run: () => { window.runCmd(); return true; } },
-        { key: "Cmd-Enter", run: () => { window.runCmd(); return true; } },
-      ]),
-      EditorView.lineWrapping,
-      EditorView.updateListener.of((update) => {
-        if (update.docChanged) {
-          const lines = update.state.doc.lines;
-          const maxLines = 20;
-          if (lines > maxLines) {
-            update.view.dispatch({
-              changes: { from: 0, to: update.state.doc.length, insert: update.state.doc.sliceString(0, update.state.doc.line(maxLines).to) }
-            });
+  try {
+    const state = EditorState.create({
+      doc: "",
+      extensions: [
+        python(),
+        autocompletion({ override: [getCompletions] }),
+        closeBrackets(),
+        bracketMatching(),
+        indentOnInput(),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        history(),
+        keymap.of([
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...completionKeymap,
+          ...closeBracketsKeymap,
+          indentWithTab,
+          { key: "Ctrl-Enter", run: () => { window.runCmd(); return true; } },
+          { key: "Cmd-Enter", run: () => { window.runCmd(); return true; } },
+        ]),
+        EditorView.lineWrapping,
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            const lines = update.state.doc.lines;
+            const maxLines = 20;
+            if (lines > maxLines) {
+              update.view.dispatch({
+                changes: { from: 0, to: update.state.doc.length, insert: update.state.doc.sliceString(0, update.state.doc.line(maxLines).to) }
+              });
+            }
           }
-        }
-      }),
-    ]
-  });
+        }),
+      ]
+    });
 
-  editorView = new EditorView({
-    state,
-    parent: parent
-  });
+    editorView = new EditorView({
+      state,
+      parent: parent
+    });
 
-  setTimeout(() => editorView.focus(), 100);
+    // CodeMirror 加载成功，隐藏 textarea，显示编辑器
+    useFallback = false;
+    textarea.style.display = "none";
+    parent.style.display = "block";
+    
+    setTimeout(() => editorView.focus(), 100);
+  } catch (e) {
+    console.error("CodeMirror failed to load:", e);
+    // 保持使用 textarea
+    useFallback = true;
+    textarea.style.display = "block";
+    parent.style.display = "none";
+    textarea.focus();
+  }
 }
 
-window.getCmdText = () => editorView ? editorView.state.doc.toString() : "";
-window.setCmdText = (text) => { if (editorView) editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: text } }); };
-window.focusCmd = () => { if (editorView) editorView.focus(); };
+window.getCmdText = () => {
+  if (useFallback) {
+    return document.getElementById("cmdTextarea").value;
+  }
+  return editorView ? editorView.state.doc.toString() : "";
+};
+
+window.setCmdText = (text) => {
+  if (useFallback) {
+    document.getElementById("cmdTextarea").value = text;
+    return;
+  }
+  if (editorView) editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: text } });
+};
+
+window.focusCmd = () => {
+  if (useFallback) {
+    document.getElementById("cmdTextarea").focus();
+    return;
+  }
+  if (editorView) editorView.focus();
+};
 
 createEditor();
 </script>
@@ -502,6 +541,11 @@ document.addEventListener('mouseup', () => {
 $('#rootIn').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); loadTree(); }
   if (e.key === 'Escape') { $('#rootIn').value = ''; }
+});
+
+$('#cmdTextarea').addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCmd(); }
+  if (e.key === 'Escape') { clearCmd(); }
 });
 
 function copyPath(p) { navigator.clipboard.writeText(p).catch(() => {}); }
