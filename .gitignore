@@ -45,6 +45,7 @@ test_data/
 
 # Build artifacts
 *.spec
+ParquetViewer.exe
 
 # Logs
 *.log
