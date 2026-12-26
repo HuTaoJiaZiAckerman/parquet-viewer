@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parquet Viewer</title>
+<style>
+:root, [data-theme="dark"] {
+  --bg: #1e1e2e; --sidebar-bg: #181825; --titlebar-bg: #11111b;
+  --surface: #1e1e2e; --surface2: #313244; --border: #313244;
+  --text: #cdd6f4; --text2: #a6adc8; --text3: #6c7086;
+  --accent: #89b4fa; --green: #a6e3a1; --red: #f38ba8;
+  --yellow: #f9e2af; --peach: #fab387; --mauve: #cba6f7;
+  --hover: rgba(205,214,244,0.05); --active: rgba(137,180,250,0.1);
+  --scrollbar: #45475a; --scrollbar-hover: #585b70;
+}
+[data-theme="light"] {
+  --bg: #ffffff; --sidebar-bg: #f5f5f7; --titlebar-bg: #f5f5f7;
+  --surface: #ffffff; --surface2: #f5f5f7; --border: #d1d1d6;
+  --text: #1d1d1f; --text2: #6e6e73; --text3: #86868b;
+  --accent: #007aff; --green: #34c759; --red: #ff3b30;
+  --yellow: #ff9500; --peach: #ff6700; --mauve: #af52de;
+  --hover: rgba(0,0,0,0.03); --active: rgba(0,122,255,0.08);
+  --scrollbar: #c7c7cc; --scrollbar-hover: #aeaeb2;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:Consolas,'Courier New',monospace;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;overflow:hidden;transition:background .3s,color .3s}
+::selection{background:var(--accent);color:#fff}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--scrollbar);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-hover)}
+
+.titlebar{height:44px;background:var(--titlebar-bg);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;flex-shrink:0}
+.tl{display:flex;gap:8px;margin-right:16px}
+.tl button{width:12px;height:12px;border-radius:50%;border:none;cursor:pointer;font-size:0;transition:all .15s}
+.tl .r{background:#ff5f57}.tl .y{background:#febc2e}.tl .g{background:#28c840}
+.tl button:hover{filter:brightness(1.2)}
+.tb-title{font-size:13px;font-weight:600;color:var(--text2);flex:1}
+.tb-actions{display:flex;gap:6px}
+.tb-btn{background:transparent;border:1px solid var(--border);color:var(--text2);padding:4px 12px;border-radius:6px;font-size:12px;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
+.tb-btn:hover{background:var(--hover);color:var(--text);transform:translateY(-1px)}
+
+.main{flex:1;display:flex;overflow:hidden}
+.sidebar{width:280px;min-width:180px;max-width:500px;background:var(--sidebar-bg);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+.ph{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px}
+.ph-label{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600;flex:1}
+.ph-btn{background:none;border:none;color:var(--text3);cursor:pointer;padding:3px;border-radius:4px;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.ph-btn:hover{background:var(--hover);color:var(--text)}
+.root-row{display:flex;gap:6px;padding:0 12px 8px;align-items:center}
+.root-row input{flex:1;margin:0;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:Consolas,'Courier New',monospace;outline:none;transition:border-color .2s}
+.root-row input:focus{border-color:var(--accent)}
+.browse-btn{padding:5px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:11px;cursor:pointer;white-space:nowrap;transition:all .2s cubic-bezier(.4,0,.2,1)}
+.browse-btn:hover{background:var(--hover);color:var(--text);border-color:var(--accent);transform:translateY(-1px)}
+.tree{flex:1;overflow-y:auto;padding:0 6px 6px}
+.ti{display:flex;align-items:center;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--text2);transition:all .12s;user-select:none;gap:5px}
+.ti:hover{background:var(--hover);color:var(--text)}
+.ti.active{background:var(--active);color:var(--accent)}
+.ti .ic{font-size:13px;flex-shrink:0;width:16px;text-align:center}
+.ti .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ti .sz{font-size:10px;color:var(--text3);flex-shrink:0}
+.tc{padding-left:14px}
+.tc.collapsed{display:none}
+
+.split{width:6px;background:transparent;cursor:col-resize;position:relative;flex-shrink:0;z-index:10;transition:background .2s}
+.split:hover,.split.dragging{background:var(--accent)}
+.split::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:40px;border-radius:2px;background:var(--border);transition:background .2s}
+.split:hover::after{background:var(--accent)}
+
+.content{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.info{padding:8px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text2);background:var(--surface2);flex-shrink:0;flex-wrap:wrap}
+.badge{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500}
+.b-accent{background:rgba(137,180,250,.15);color:var(--accent)}
+.b-green{background:rgba(166,227,161,.15);color:var(--green)}
+.b-yellow{background:rgba(249,226,175,.15);color:var(--yellow)}
+
+.tw{flex:1;overflow:auto}
+table.dt{width:100%;border-collapse:collapse;font-size:13px}
+table.dt thead{position:sticky;top:0;z-index:5}
+table.dt th{background:var(--surface2);padding:8px 12px;text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:var(--text2);border-bottom:2px solid var(--border);white-space:nowrap}
+table.dt td{padding:6px 12px;border-bottom:1px solid var(--border);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .1s}
+table.dt tr:hover td{background:var(--hover)}
+table.dt tr:nth-child(even) td{background:var(--hover)}
+table.dt tr:hover td{background:var(--active)}
+td.null{color:var(--text3);font-style:italic}
+td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
+
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text3);gap:12px}
+.empty .ei{font-size:48px;opacity:.5}
+.empty .et{font-size:14px}
+
+.cmd{border-top:1px solid var(--border);background:var(--sidebar-bg);flex-shrink:0}
+.cmd-head{padding:6px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
+.cmd-head .pl{color:var(--accent);font-family:Consolas,'Courier New',monospace;font-size:13px;font-weight:600}
+.cmd-head .sp{flex:1;font-size:11px;color:var(--text3);font-family:Consolas,'Courier New',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-editor-wrap{border-bottom:1px solid var(--border);position:relative}
+.cmd-editor-wrap .cm-editor{height:auto;min-height:80px;max-height:200px}
+.cmd-editor-wrap .cm-scroller{overflow:auto!important;font-family:Consolas,'Courier New',monospace!important}
+.cmd-editor-wrap .cm-content{padding:10px 16px!important;font-family:Consolas,'Courier New',monospace!important;font-size:13px!important;line-height:1.6!important}
+.cmd-editor-wrap .cm-gutters{background:var(--sidebar-bg)!important;border-right:1px solid var(--border)!important;color:var(--text3)!important;font-family:Consolas,'Courier New',monospace!important}
+.cmd-editor-wrap .cm-activeLine{background:var(--hover)!important}
+.cmd-editor-wrap .cm-activeLineGutter{background:var(--hover)!important}
+.cmd-editor-wrap .cm-selectionBackground{background:var(--active)!important}
+.cmd-editor-wrap .cm-cursor{border-left-color:var(--accent)!important}
+.cmd-editor-wrap .cm-matchingBracket{background:var(--active)!important;color:var(--accent)!important}
+.cmd-editor-wrap .cm-tooltip{background:var(--surface2)!important;border:1px solid var(--border)!important;color:var(--text)!important;font-family:Consolas,'Courier New',monospace!important}
+.cmd-editor-wrap .cm-tooltip-autocomplete>ul>li{font-family:Consolas,'Courier New',monospace!important}
+.cmd-editor-wrap .cm-tooltip-autocomplete>ul>li[aria-selected]{background:var(--active)!important}
+.cmd-foot{padding:4px 16px 8px;display:flex;align-items:center;gap:8px}
+.btn{padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
+.btn-p{background:var(--accent);color:#1e1e2e}
+.btn-p:hover{filter:brightness(1.1);transform:translateY(-1px)}
+.btn-s{background:var(--surface2);color:var(--text2);border:1px solid var(--border)}
+.btn-s:hover{color:var(--text);border-color:var(--text3)}
+.hint{font-size:11px;color:var(--text3);margin-left:auto}
+
+.res{border-top:1px solid var(--border);max-height:300px;overflow:auto;background:var(--surface)}
+.res-head{padding:6px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:2}
+.res-head .rl{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600}
+.res-body{padding:0}
+.res-body pre{padding:12px 16px;font-family:Consolas,'Courier New',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;color:var(--text)}
+.warn{padding:8px 16px;background:rgba(249,226,175,.1);border-bottom:1px solid rgba(249,226,175,.2);color:var(--yellow);font-size:12px;display:flex;align-items:center;gap:8px}
+.err{padding:8px 16px;background:rgba(243,139,168,.1);border-bottom:1px solid rgba(243,139,168,.2);color:var(--red);font-size:12px;font-family:Consolas,'Courier New',monospace}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <div class="tl"><button class="r"></button><button class="y"></button><button class="g"></button></div>
+  <span class="tb-title">Parquet Viewer</span>
+  <div class="tb-actions">
+    <button class="tb-btn" onclick="toggleTheme()" id="themeBtn">Light</button>
+    <button class="tb-btn" onclick="stopServer()" style="color:var(--red);border-color:var(--red)" title="Stop server">&#x2715; Quit</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="sidebar" id="sidebar">
+    <div class="ph">
+      <span class="ph-label">Explorer</span>
+      <button class="ph-btn" onclick="loadTree()" title="Refresh">&#x21bb;</button>
+    </div>
+    <div class="root-row">
+      <input class="root-in" id="rootIn" placeholder="Click Browse or enter path..." spellcheck="false">
+      <button class="browse-btn" onclick="pickFolder()" title="Browse folder">&#x1F4C2; Browse</button>
+    </div>
+    <div class="tree" id="tree"><div class="empty" style="height:auto;padding:40px 0"><div class="ei">&#x1F4C2;</div><div class="et">Click Browse or enter a directory path<br>and press Enter</div></div></div>
+  </div>
+  <div class="split" id="split"></div>
+  <div class="content">
+    <div class="info" id="info" style="display:none"></div>
+    <div class="tw" id="tw">
+      <div class="empty" id="placeholder">
+        <div class="ei">&#x1F4BE;</div>
+        <div class="et">Select a .parquet file to preview</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cmd">
+  <div class="cmd-head">
+    <span class="pl">&gt;</span>
+    <span class="sp" id="scanInfo">no file selected</span>
+  </div>
+  <div class="cmd-editor-wrap" id="cmdEditor"></div>
+  <div class="cmd-foot">
+    <button class="btn btn-p" onclick="runCmd()">Run</button>
+    <button class="btn btn-s" onclick="clearCmd()">Clear</button>
+    <span class="hint">Ctrl+Enter to execute &middot; Type <code>help</code> for commands</span>
+  </div>
+</div>
+
+<div class="res" id="res" style="display:none">
+  <div class="res-head"><span class="rl">Result</span><span id="resMeta"></span></div>
+  <div class="res-body" id="resBody"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "codemirror": "https://esm.sh/codemirror@6.0.1",
+    "@codemirror/state": "https://esm.sh/@codemirror/state@6.4.1",
+    "@codemirror/view": "https://esm.sh/@codemirror/view@6.34.1",
+    "@codemirror/lang-python": "https://esm.sh/@codemirror/lang-python@6.1.6",
+    "@codemirror/autocomplete": "https://esm.sh/@codemirror/autocomplete@6.18.3",
+    "@codemirror/commands": "https://esm.sh/@codemirror/commands@6.7.1",
+    "@codemirror/language": "https://esm.sh/@codemirror/language@6.10.3",
+    "@codemirror/search": "https://esm.sh/@codemirror/search@6.5.6",
+    "@lezer/highlight": "https://esm.sh/@lezer/highlight@1.2.1"
+  }
+}
+</script>
+
+<script type="module">
+import {EditorView, keymap} from "codemirror"
+import {EditorState} from "@codemirror/state"
+import {defaultKeymap, history, historyKeymap, indentWithTab} from "@codemirror/commands"
+import {autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap} from "@codemirror/autocomplete"
+import {bracketMatching, indentOnInput, syntaxHighlighting, defaultHighlightStyle} from "@codemirror/language"
+import {python} from "@codemirror/lang-python"
+
+const POLARS_KEYWORDS = [
+  "pl", "col", "lf", "scan_parquet", "read_parquet", "DataFrame", "LazyFrame",
+  "Series", "concat", "when", "then", "otherwise",
+  "filter", "select", "with_columns", "with_column", "group_by", "groupby",
+  "agg", "sort", "head", "tail", "limit", "slice", "unique", "drop", "rename",
+  "join", "collect", "describe", "schema", "columns", "count",
+  "sum", "mean", "median", "min", "max", "std", "var", "len", "first", "last",
+  "alias", "cast", "is_null", "is_not_null", "is_in", "is_between",
+  "str", "dt", "list", "struct", "cat", "name",
+  "starts_with", "ends_with", "contains", "replace", "strip", "to_lowercase", "to_uppercase",
+  "year", "month", "day", "hour", "minute", "second",
+  "over", "rolling", "explode", "unpivot", "pivot", "melt",
+  "sample", "n_unique", "value_counts",
+  "null_count", "is_unique", "is_duplicated", "is_first_distinct",
+  "shift", "diff", "cum_sum", "cum_count", "cum_max", "cum_min",
+  "rank", "arg_sort", "arg_min", "arg_max",
+  "any", "all", "sum_horizontal", "mean_horizontal",
+  "exclude", "append", "extend", "vstack", "hstack",
+  "lit", "int_range", "date_range", "datetime_range",
+  "field", "unpack",
+  "fetch", "profile", "explain",
+  "scan_csv", "scan_ndjson", "scan_ipc", "scan_delta",
+  "read_csv", "read_ndjson", "read_ipc", "read_delta",
+  "write_parquet", "write_csv", "write_json",
+  "to_pandas", "to_numpy", "to_dicts", "to_series",
+  "drop_nulls", "fill_null", "fill_nan",
+  "reverse", "join_asof", "cross_join", "concat_str",
+  "cols", "approx_n_unique", "is_nan", "is_not_nan",
+  "is_last_distinct", "to_physical",
+  "map_batches", "map_elements", "apply",
+  "pipe", "with_row_index", "with_row_count",
+  "lazy", "sink_parquet", "sink_csv", "sink_ndjson", "sink_ipc",
+  "cache", "clear_cache", "set_streaming_chunk_size",
+  "optimize", "simplify", "type_coercion", "predicate_pushdown",
+  "projection_pushdown", "comm_subplan_elim", "comm_subexpr_elim",
+  "slice_pushdown",
+]
+
+function getCompletions(context) {
+  const word = context.matchBefore(/\w*/);
+  if (!word || word.from === word.to) return null;
+  const options = POLARS_KEYWORDS.filter(k => k.startsWith(word.text)).map(k => ({
+    label: k,
+    type: "keyword",
+    info: () => `polars: ${k}`
+  }));
+  return { from: word.from, options };
+}
+
+let editorView;
+
+function createEditor() {
+  const parent = document.getElementById("cmdEditor");
+  if (!parent) return;
+
+  const state = EditorState.create({
+    doc: "",
+    extensions: [
+      python(),
+      autocompletion({ override: [getCompletions] }),
+      closeBrackets(),
+      bracketMatching(),
+      indentOnInput(),
+      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+      history(),
+      keymap.of([
+        ...defaultKeymap,
+        ...historyKeymap,
+        ...completionKeymap,
+        ...closeBracketsKeymap,
+        indentWithTab,
+        { key: "Ctrl-Enter", run: () => { window.runCmd(); return true; } },
+        { key: "Cmd-Enter", run: () => { window.runCmd(); return true; } },
+      ]),
+      EditorView.lineWrapping,
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          const lines = update.state.doc.lines;
+          const maxLines = 20;
+          if (lines > maxLines) {
+            update.view.dispatch({
+              changes: { from: 0, to: update.state.doc.length, insert: update.state.doc.sliceString(0, update.state.doc.line(maxLines).to) }
+            });
+          }
+        }
+      }),
+    ]
+  });
+
+  editorView = new EditorView({
+    state,
+    parent: parent
+  });
+
+  setTimeout(() => editorView.focus(), 100);
+}
+
+window.getCmdText = () => editorView ? editorView.state.doc.toString() : "";
+window.setCmdText = (text) => { if (editorView) editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: text } }); };
+window.focusCmd = () => { if (editorView) editorView.focus(); };
+
+createEditor();
+</script>
+
+<script>
+const $ = s => document.querySelector(s);
+const api = async (url, opts) => {
+  const r = await fetch(url, opts);
+  return r.json();
+};
+
+let S = { root: '', scan: null, hist: [], hi: -1 };
+
+function fmtSize(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  if (b < 1073741824) return (b/1048576).toFixed(1) + ' MB';
+  return (b/1073741824).toFixed(2) + ' GB';
+}
+
+let theme = localStorage.getItem('pv-theme') || 'dark';
+document.documentElement.setAttribute('data-theme', theme);
+$('#themeBtn').textContent = theme === 'dark' ? 'Light' : 'Dark';
+function toggleTheme() {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('pv-theme', theme);
+  $('#themeBtn').textContent = theme === 'dark' ? 'Light' : 'Dark';
+}
+
+async function loadTree(path) {
+  const root = path || $('#rootIn').value.trim();
+  if (!root) return;
+  S.root = root;
+  const data = await api(`/api/tree?path=${encodeURIComponent(root)}&depth=2`);
+  if (data.error) { $('#tree').innerHTML = `<div class="err">${esc(data.error)}</div>`; return; }
+  $('#tree').innerHTML = '';
+  if (data.children) renderChildren(data.children, $('#tree'));
+}
+
+function renderChildren(items, parent) {
+  for (const item of items) {
+    if (item.type === 'directory') {
+      const row = document.createElement('div');
+      row.className = 'ti';
+      row.innerHTML = `<span class="ic">&#x1F4C1;</span><span class="nm">${esc(item.name)}</span>`;
+      const container = document.createElement('div');
+      container.className = 'tc collapsed';
+      let loaded = false;
+      row.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const collapsed = container.classList.toggle('collapsed');
+        row.querySelector('.ic').innerHTML = collapsed ? '&#x1F4C1;' : '&#x1F4C2;';
+        if (!loaded && !collapsed) {
+          const d = await api(`/api/tree?path=${encodeURIComponent(item.path)}&depth=1`);
+          if (d.children) renderChildren(d.children, container);
+          loaded = true;
+        }
+      });
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); copyPath(item.path); });
+      parent.appendChild(row);
+      parent.appendChild(container);
+    } else {
+      const row = document.createElement('div');
+      row.className = 'ti';
+      row.dataset.path = item.path;
+      row.innerHTML = `<span class="ic" style="color:var(--accent)">&#x2AF7;</span><span class="nm">${esc(item.name)}</span><span class="sz">${fmtSize(item.size||0)}</span>`;
+      row.addEventListener('click', (e) => { e.stopPropagation(); selectFile(item.path, item.name); });
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); copyPath(item.path); });
+      parent.appendChild(row);
+    }
+  }
+}
+
+function selectFile(path, name) {
+  S.scan = path;
+  document.querySelectorAll('.ti.active').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll(`.ti[data-path="${CSS.escape(path)}"]`).forEach(el => el.classList.add('active'));
+  $('#scanInfo').textContent = path;
+  loadPreview(path);
+}
+
+async function loadPreview(path) {
+  const tw = $('#tw');
+  tw.innerHTML = '<div class="empty" style="height:auto;padding:60px 0"><div class="spin"></div><div class="et">Loading preview...</div></div>';
+  const data = await api(`/api/preview?path=${encodeURIComponent(path)}&n=20`);
+  if (data.error) {
+    tw.innerHTML = `<div class="empty" style="height:auto;padding:40px 0"><div class="et" style="color:var(--red)">${esc(data.error)}</div></div>`;
+    return;
+  }
+  $('#info').style.display = 'flex';
+  $('#info').innerHTML = `<span style="font-weight:600">${esc(data.columns.length)} columns</span><span class="badge b-accent">Preview: first 20 rows</span><span style="color:var(--text3)">Click file to change &middot; Use commands below to query</span>`;
+  renderTable(data.columns, data.dtypes, data.data, tw);
+}
+
+function renderTable(cols, dtypes, data, container) {
+  container.innerHTML = '';
+  const table = document.createElement('table');
+  table.className = 'dt';
+  const thead = document.createElement('thead');
+  const tr = document.createElement('tr');
+  tr.innerHTML = '<th style="color:var(--text3);width:40px">#</th>' + cols.map((c, i) =>
+    `<th title="${esc(c)} (${esc(dtypes[i])})">${esc(c)}<span style="font-weight:400;color:var(--text3);text-transform:none;margin-left:4px;font-size:10px">${esc(dtypes[i])}</span></th>`
+  ).join('');
+  thead.appendChild(tr);
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  data.forEach((row, ri) => {
+    const rtr = document.createElement('tr');
+    let html = `<td style="color:var(--text3);font-size:11px;text-align:right">${ri + 1}</td>`;
+    cols.forEach(c => {
+      const v = row[c];
+      if (v === null || v === undefined) {
+        html += '<td class="null">null</td>';
+      } else if (typeof v === 'number') {
+        html += `<td class="num" title="${esc(String(v))}">${v}</td>`;
+      } else {
+        const s = String(v);
+        html += `<td title="${esc(s)}">${esc(s.length > 80 ? s.slice(0, 80) + '...' : s)}</td>`;
+      }
+    });
+    rtr.innerHTML = html;
+    tbody.appendChild(rtr);
+  });
+  table.appendChild(tbody);
+  container.appendChild(table);
+}
+
+async function runCmd() {
+  const cmds = window.getCmdText().trim();
+  if (!cmds) return;
+  if (!S.scan) { showErr('No file selected. Click a .parquet file in the tree first.'); return; }
+  S.hist.push(cmds); S.hi = S.hist.length;
+
+  const res = $('#res');
+  res.style.display = 'block';
+  $('#resBody').innerHTML = '<div style="padding:16px;text-align:center"><div class="spin"></div></div>';
+  $('#resMeta').textContent = 'Executing...';
+
+  const data = await api('/api/query', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scan_path: S.scan, commands: cmds })
+  });
+
+  let html = '';
+  if (data.warning) html += `<div class="warn">&#x26A0;&#xFE0F; ${esc(data.warning)}</div>`;
+  if (data.error) {
+    html += `<div class="err">${esc(data.error)}</div>`;
+    $('#resMeta').textContent = 'Error';
+  } else if (data.type === 'text') {
+    html += `<pre>${esc(data.text)}</pre>`;
+    $('#resMeta').innerHTML = '<span class="badge b-green">OK</span>';
+  } else if (data.type === 'table') {
+    const meta = [];
+    meta.push(`${data.total_rows} rows`);
+    if (data.truncated) meta.push('truncated to 100');
+    $('#resMeta').innerHTML = `<span class="badge b-green">OK</span> <span style="font-size:11px;color:var(--text3)">${meta.join(' &middot; ')}</span>`;
+    html += '<div id="resTable"></div>';
+  }
+  $('#resBody').innerHTML = html;
+  if (data.type === 'table') {
+    renderTable(data.columns, data.dtypes, data.data, $('#resTable'));
+  }
+}
+
+function showErr(msg) {
+  const res = $('#res');
+  res.style.display = 'block';
+  $('#resBody').innerHTML = `<div class="err">${esc(msg)}</div>`;
+  $('#resMeta').textContent = 'Error';
+}
+
+function clearCmd() {
+  window.setCmdText('');
+  $('#res').style.display = 'none';
+  window.focusCmd();
+}
+
+const split = $('#split');
+let dragging = false;
+split.addEventListener('mousedown', (e) => {
+  dragging = true;
+  split.classList.add('dragging');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  e.preventDefault();
+});
+document.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  const w = Math.max(180, Math.min(500, e.clientX));
+  $('#sidebar').style.width = w + 'px';
+});
+document.addEventListener('mouseup', () => {
+  if (dragging) { dragging = false; split.classList.remove('dragging'); document.body.style.cursor = ''; document.body.style.userSelect = ''; }
+});
+
+$('#rootIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); loadTree(); }
+  if (e.key === 'Escape') { $('#rootIn').value = ''; }
+});
+
+function copyPath(p) { navigator.clipboard.writeText(p).catch(() => {}); }
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+async function pickFolder() {
+  const btn = document.querySelector('.browse-btn');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '<span class="spin" style="width:12px;height:12px;border-width:2px"></span>';
+  btn.disabled = true;
+  try {
+    const data = await api('/api/pick-folder');
+    if (data.path) {
+      $('#rootIn').value = data.path;
+      loadTree(data.path);
+    }
+  } catch (e) {
+    console.error('Pick folder failed:', e);
+  } finally {
+    btn.innerHTML = orig;
+    btn.disabled = false;
+  }
+}
+
+async function stopServer() {
+  if (!confirm('Stop Parquet Viewer server?')) return;
+  try {
+    await api('/api/stop');
+    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;color:var(--text2);font-size:14px">Server stopped. You can close this window.</div>';
+  } catch (e) {
+    console.error('Stop server failed:', e);
+  }
+}
+</script>
+</body>
+</html>
