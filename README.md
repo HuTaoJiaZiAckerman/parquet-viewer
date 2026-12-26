@@ -122,7 +122,10 @@ parquet-viewer/
 
 ## License
 
-MIT
+MITNC (MIT No Claude) - See [LICENSE](LICENSE) for details.
+
+This project is licensed under the MIT License with an additional restriction:
+the code shall not be used to train, fine-tune, or develop any AI/ML models.
 
 ## Screenshots
 
