@@ -3,7 +3,7 @@
 A lightweight web-based Parquet file viewer with lazy evaluation and polars-powered query engine.
 
 ## Features
-
+author
 - **File Tree Explorer** - Browse directories and select `.parquet` files
 - **Native File Picker** - Click "Browse" to open OS file dialog
 - **Lazy Preview** - Shows first 20 rows without loading entire file
