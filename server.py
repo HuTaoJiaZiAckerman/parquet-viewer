@@ -17,6 +17,25 @@ except ImportError:
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        '': 'application/octet-stream',
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'application/javascript; charset=utf-8',
+        '.mjs': 'application/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.json': 'application/json; charset=utf-8',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml',
+        '.ico': 'image/x-icon',
+        '.woff': 'font/woff',
+        '.woff2': 'font/woff2',
+        '.ttf': 'font/ttf',
+        '.eot': 'application/vnd.ms-fontobject',
+    }
+
     def do_OPTIONS(self):
         self.send_response(200)
         self._cors()
@@ -72,7 +91,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), filename), "rb") as f:
                 content = f.read()
             self.send_response(200)
-            ct = "text/html; charset=utf-8" if filename.endswith(".html") else "application/octet-stream"
+            _, ext = os.path.splitext(filename)
+            ct = self.extensions_map.get(ext, self.extensions_map[''])
             self.send_header("Content-Type", ct)
             self.send_header("Content-Length", len(content))
             self.end_headers()

@@ -48,5 +48,8 @@ test_data/
 ParquetViewer.exe
 parquet_viewer_config.json
 
+# Keep vendor directory (local CodeMirror)
+!vendor/
+
 # Logs
 *.log
