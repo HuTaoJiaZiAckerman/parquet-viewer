@@ -8,7 +8,7 @@ A lightweight web-based Parquet file viewer with lazy evaluation and polars-powe
 - **Native File Picker** - Click "Browse" to open OS file dialog
 - **Lazy Preview** - Shows first 20 rows without loading entire file
 - **Query Engine** - Execute polars expressions with automatic memory warnings
-- **CodeMirror Editor** - Python syntax highlighting, auto-completion, auto-indent
+- **Performance Metrics** - Status bar shows execution time and memory usage
 - **Dark/Light Theme** - macOS-style UI with Catppuccin Mocha and Apple system colors
 - **Lightweight EXE** - Only 10MB, uses your existing Python installation
 
@@ -115,8 +115,18 @@ help                      # Show help
 | `Ctrl+Enter` | Execute query |
 | `Tab` | Indent (4 spaces) |
 | `Shift+Tab` | Dedent |
-| `Ctrl+Space` | Trigger autocomplete |
 | `Esc` | Clear editor |
+
+## Status Bar
+
+The bottom status bar displays real-time performance metrics:
+
+- **File name** - Currently selected parquet file
+- **Rows** - Number of rows in the result
+- **Time** - Query execution time (milliseconds or seconds)
+- **Memory** - Estimated memory usage of the result DataFrame
+
+These metrics help you understand the performance of your queries and optimize accordingly.
 
 ## Project Structure
 
@@ -124,7 +134,7 @@ help                      # Show help
 parquet-viewer/
 ├── ParquetViewer.exe   # Lightweight launcher (10MB)
 ├── server.py           # Python backend (polars + http.server)
-├── index.html          # Frontend (CodeMirror 6 editor)
+├── index.html          # Frontend (macOS-style UI)
 ├── launcher.py         # EXE source code
 ├── start.bat           # Windows batch launcher (for development)
 └── README.md           # This file

@@ -4,15 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Parquet Viewer</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
 :root, [data-theme="dark"] {
-  --bg: #1e1e2e; --sidebar-bg: #181825; --titlebar-bg: #11111b;
+  --bg: #1e1e2e; --sidebar-bg: #181825; --titlebar-bg: #181825;
   --surface: #1e1e2e; --surface2: #313244; --border: #313244;
   --text: #cdd6f4; --text2: #a6adc8; --text3: #6c7086;
   --accent: #89b4fa; --green: #a6e3a1; --red: #f38ba8;
   --yellow: #f9e2af; --peach: #fab387; --mauve: #cba6f7;
   --hover: rgba(205,214,244,0.05); --active: rgba(137,180,250,0.1);
   --scrollbar: #45475a; --scrollbar-hover: #585b70;
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
 }
 [data-theme="light"] {
   --bg: #ffffff; --sidebar-bg: #f5f5f7; --titlebar-bg: #f5f5f7;
@@ -33,61 +35,64 @@ body{font-family:Consolas,'Courier New',monospace;background:var(--bg);color:var
 
 .titlebar{height:44px;background:var(--titlebar-bg);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;flex-shrink:0}
 .tl{display:flex;gap:8px;margin-right:16px}
-.tl button{width:12px;height:12px;border-radius:50%;border:none;cursor:pointer;font-size:0;transition:all .15s}
+.tl button{width:12px;height:12px;border-radius:50%;border:none;cursor:pointer;font-size:0;transition:all .15s cubic-bezier(.4,0,.2,1)}
 .tl .r{background:#ff5f57}.tl .y{background:#febc2e}.tl .g{background:#28c840}
 .tl button:hover{filter:brightness(1.2)}
-.tb-title{font-size:13px;font-weight:600;color:var(--text2);flex:1}
+.tb-title{font-size:15px;font-weight:600;color:var(--text2);flex:1}
 .tb-actions{display:flex;gap:6px}
-.tb-btn{background:transparent;border:1px solid var(--border);color:var(--text2);padding:4px 12px;border-radius:6px;font-size:12px;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
+.tb-btn{background:transparent;border:1px solid var(--border);color:var(--text2);padding:4px 12px;border-radius:6px;font-size:13px;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
 .tb-btn:hover{background:var(--hover);color:var(--text);transform:translateY(-1px)}
 
 .main{flex:1;display:flex;overflow:hidden}
 .sidebar{width:280px;min-width:180px;max-width:500px;background:var(--sidebar-bg);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
 .ph{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px}
-.ph-label{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600;flex:1}
-.ph-btn{background:none;border:none;color:var(--text3);cursor:pointer;padding:3px;border-radius:4px;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.ph-label{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600;flex:1}
+.ph-btn{background:none;border:none;color:var(--text3);cursor:pointer;padding:3px;border-radius:4px;font-size:13px;display:flex;align-items:center;justify-content:center;transition:all .15s cubic-bezier(.4,0,.2,1)}
 .ph-btn:hover{background:var(--hover);color:var(--text)}
 .root-row{display:flex;gap:6px;padding:0 12px 8px;align-items:center}
-.root-row input{flex:1;margin:0;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:Consolas,'Courier New',monospace;outline:none;transition:border-color .2s}
+.root-row input{flex:1;margin:0;padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;font-family:Consolas,'Courier New',monospace;outline:none;transition:border-color .2s}
 .root-row input:focus{border-color:var(--accent)}
-.browse-btn{padding:5px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:11px;cursor:pointer;white-space:nowrap;transition:all .2s cubic-bezier(.4,0,.2,1)}
+.browse-btn{padding:5px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:12px;cursor:pointer;white-space:nowrap;transition:all .2s cubic-bezier(.4,0,.2,1)}
 .browse-btn:hover{background:var(--hover);color:var(--text);border-color:var(--accent);transform:translateY(-1px)}
 .tree{flex:1;overflow-y:auto;padding:0 6px 6px}
-.ti{display:flex;align-items:center;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:13px;color:var(--text2);transition:all .12s;user-select:none;gap:5px}
+.ti{display:flex;align-items:center;padding:3px 8px;border-radius:6px;cursor:pointer;font-size:14px;color:var(--text2);transition:all .12s cubic-bezier(.4,0,.2,1);user-select:none;gap:5px}
 .ti:hover{background:var(--hover);color:var(--text)}
 .ti.active{background:var(--active);color:var(--accent)}
-.ti .ic{font-size:13px;flex-shrink:0;width:16px;text-align:center}
+.ti .ic{font-size:14px;flex-shrink:0;width:16px;text-align:center}
 .ti .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ti .sz{font-size:10px;color:var(--text3);flex-shrink:0}
+.ti .sz{font-size:11px;color:var(--text3);flex-shrink:0}
 .tc{padding-left:14px}
 .tc.collapsed{display:none}
 
-.split{width:6px;background:transparent;cursor:col-resize;position:relative;flex-shrink:0;z-index:10;transition:background .2s}
+.split{width:6px;background:transparent;cursor:col-resize;position:relative;flex-shrink:0;z-index:10;transition:background .2s cubic-bezier(.4,0,.2,1)}
 .split:hover,.split.dragging{background:var(--accent)}
-.split::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:40px;border-radius:2px;background:var(--border);transition:background .2s}
+.split::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:40px;border-radius:2px;background:var(--border);transition:background .2s cubic-bezier(.4,0,.2,1)}
 .split:hover::after{background:var(--accent)}
-.split-h{height:6px;background:transparent;cursor:row-resize;position:relative;flex-shrink:0;z-index:10;transition:background .2s}
+.split-h{height:6px;background:transparent;cursor:row-resize;position:relative;flex-shrink:0;z-index:10;transition:background .2s cubic-bezier(.4,0,.2,1)}
 .split-h:hover,.split-h.dragging{background:var(--accent)}
-.split-h::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:4px;border-radius:2px;background:var(--border);transition:background .2s}
+.split-h::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:4px;border-radius:2px;background:var(--border);transition:background .2s cubic-bezier(.4,0,.2,1)}
 .split-h:hover::after{background:var(--accent)}
 
 .content{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
-.info{padding:8px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text2);background:var(--surface2);flex-shrink:0;flex-wrap:wrap}
-.badge{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500}
+.info{padding:8px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:13px;color:var(--text2);background:var(--surface2);flex-shrink:0;flex-wrap:wrap}
+.badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:500}
 .b-accent{background:rgba(137,180,250,.15);color:var(--accent)}
 .b-green{background:rgba(166,227,161,.15);color:var(--green)}
 .b-yellow{background:rgba(249,226,175,.15);color:var(--yellow)}
 
 .tw{flex:1;overflow:auto}
-table.dt{width:100%;border-collapse:collapse;font-size:13px}
+table.dt{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
 table.dt thead{position:sticky;top:0;z-index:5}
-table.dt th{background:var(--surface2);padding:8px 12px;text-align:left;font-weight:600;font-size:11px;letter-spacing:.3px;color:var(--text2);border-bottom:2px solid var(--border);white-space:nowrap}
-table.dt td{padding:6px 12px;border-bottom:1px solid var(--border);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .1s}
+table.dt th{background:var(--surface2);padding:8px 12px;text-align:left;font-weight:600;font-size:12px;letter-spacing:.3px;color:var(--text2);border-bottom:2px solid var(--border);white-space:nowrap;position:relative;overflow:hidden;text-overflow:ellipsis}
+table.dt th .col-resize{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2}
+table.dt th .col-resize:hover{background:var(--accent);opacity:0.5}
+table.dt th .col-resize.dragging{background:var(--accent);opacity:0.8}
+table.dt td{padding:6px 12px;border-bottom:1px solid var(--border);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .1s cubic-bezier(.4,0,.2,1)}
 table.dt tr:hover td{background:var(--hover)}
 table.dt tr:nth-child(even) td{background:var(--hover)}
 table.dt tr:hover td{background:var(--active)}
 td.null{color:var(--text3);font-style:italic}
-td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
+td.num{font-family:Consolas,'Courier New',monospace;font-size:13px}
 
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text3);gap:12px}
 .empty .ei{font-size:48px;opacity:.5}
@@ -95,28 +100,36 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
 
 .cmd{border-top:1px solid var(--border);background:var(--sidebar-bg);flex-shrink:0;height:200px;display:flex;flex-direction:column}
 .cmd-head{padding:6px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);flex-shrink:0}
-.cmd-head .pl{color:var(--accent);font-family:Consolas,'Courier New',monospace;font-size:13px;font-weight:600}
-.cmd-head .sp{flex:1;font-size:11px;color:var(--text3);font-family:Consolas,'Courier New',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmd-textarea{flex:1;width:100%;padding:12px 16px;background:var(--bg);border:none;border-bottom:1px solid var(--border);color:var(--text);font-family:Consolas,'Courier New',monospace;font-size:14px;line-height:1.7;resize:none;outline:none;overflow:auto;tab-size:4}
+.cmd-head .pl{color:var(--accent);font-family:Consolas,'Courier New',monospace;font-size:14px;font-weight:600}
+.cmd-head .sp{flex:1;font-size:12px;color:var(--text3);font-family:Consolas,'Courier New',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmd-textarea{flex:1;width:100%;padding:12px 16px;background:var(--bg);border:none;border-bottom:1px solid var(--border);color:var(--text);font-family:Consolas,'Courier New',monospace;font-size:15px;line-height:1.7;resize:none;outline:none;overflow:auto;tab-size:4}
 .cmd-textarea:focus{background:var(--surface)}
 .cmd-textarea::placeholder{color:var(--text3)}
 .cmd-foot{padding:4px 16px 8px;display:flex;align-items:center;gap:8px;flex-shrink:0}
-.btn{padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
+.btn{padding:4px 14px;border-radius:6px;border:none;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
 .btn-p{background:var(--accent);color:#1e1e2e}
 .btn-p:hover{filter:brightness(1.1);transform:translateY(-1px)}
 .btn-s{background:var(--surface2);color:var(--text2);border:1px solid var(--border)}
 .btn-s:hover{color:var(--text);border-color:var(--text3)}
-.hint{font-size:11px;color:var(--text3);margin-left:auto}
+.hint{font-size:12px;color:var(--text3);margin-left:auto}
 
 .res{border-top:1px solid var(--border);max-height:300px;overflow:auto;background:var(--surface)}
 .res-head{padding:6px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:2}
-.res-head .rl{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600}
+.res-head .rl{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600}
 .res-body{padding:0}
-.res-body pre{padding:12px 16px;font-family:Consolas,'Courier New',monospace;font-size:13px;line-height:1.5;white-space:pre-wrap;color:var(--text)}
-.warn{padding:8px 16px;background:rgba(249,226,175,.1);border-bottom:1px solid rgba(249,226,175,.2);color:var(--yellow);font-size:12px;display:flex;align-items:center;gap:8px}
-.err{padding:8px 16px;background:rgba(243,139,168,.1);border-bottom:1px solid rgba(243,139,168,.2);color:var(--red);font-size:12px;font-family:Consolas,'Courier New',monospace}
+.res-body pre{padding:12px 16px;font-family:Consolas,'Courier New',monospace;font-size:14px;line-height:1.5;white-space:pre-wrap;color:var(--text)}
+.warn{padding:8px 16px;background:rgba(249,226,175,.1);border-bottom:1px solid rgba(249,226,175,.2);color:var(--yellow);font-size:13px;display:flex;align-items:center;gap:8px}
+.err{padding:8px 16px;background:rgba(243,139,168,.1);border-bottom:1px solid rgba(243,139,168,.2);color:var(--red);font-size:13px;font-family:Consolas,'Courier New',monospace}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+.statusbar{height:26px;background:var(--accent);color:#1e1e2e;display:flex;align-items:center;padding:0 16px;font-size:12px;font-weight:500;flex-shrink:0;gap:16px}
+.statusbar .st-item{display:flex;align-items:center;gap:4px;opacity:0.9}
+.statusbar .st-sep{width:1px;height:14px;background:rgba(0,0,0,0.2)}
+
+.meta-info{font-size:12px;color:var(--text3);display:flex;align-items:center;gap:8px;margin-left:auto}
+.meta-info .mi-item{display:flex;align-items:center;gap:4px}
+.meta-info .mi-icon{font-size:11px;opacity:0.7}
 </style>
 </head>
 <body>
@@ -176,6 +189,16 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
   <div class="res-body" id="resBody"></div>
 </div>
 
+<div class="statusbar" id="statusbar">
+  <span class="st-item" id="stFile">No file selected</span>
+  <span class="st-sep"></span>
+  <span class="st-item" id="stRows">-</span>
+  <span class="st-sep"></span>
+  <span class="st-item" id="stTime">-</span>
+  <span class="st-sep"></span>
+  <span class="st-item" id="stMem">-</span>
+</div>
+
 <script>
 const $ = s => document.querySelector(s);
 const api = async (url, opts) => {
@@ -190,6 +213,20 @@ function fmtSize(b) {
   if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
   if (b < 1073741824) return (b/1048576).toFixed(1) + ' MB';
   return (b/1073741824).toFixed(2) + ' GB';
+}
+
+function fmtTime(ms) {
+  if (ms < 1) return ms.toFixed(2) + ' ms';
+  if (ms < 1000) return ms.toFixed(1) + ' ms';
+  return (ms/1000).toFixed(2) + ' s';
+}
+
+function fmtMem(bytes) {
+  if (!bytes) return '-';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  if (bytes < 1073741824) return (bytes/1048576).toFixed(1) + ' MB';
+  return (bytes/1073741824).toFixed(2) + ' GB';
 }
 
 let theme = localStorage.getItem('pv-theme') || 'dark';
@@ -251,9 +288,13 @@ function selectFile(path, name) {
   document.querySelectorAll('.ti.active').forEach(el => el.classList.remove('active'));
   document.querySelectorAll(`.ti[data-path="${CSS.escape(path)}"]`).forEach(el => el.classList.add('active'));
   $('#scanInfo').textContent = path;
+  $('#stFile').textContent = name;
   // Clear previous query results and input when switching files
   $('#cmdTextarea').value = '';
   $('#res').style.display = 'none';
+  $('#stRows').textContent = '-';
+  $('#stTime').textContent = '-';
+  $('#stMem').textContent = '-';
   loadPreview(path);
 }
 
@@ -267,6 +308,9 @@ async function loadPreview(path) {
   }
   $('#info').style.display = 'flex';
   $('#info').innerHTML = `<span style="font-weight:600">${esc(data.columns.length)} columns</span><span class="badge b-accent">Preview: first 20 rows</span><span style="color:var(--text3)">Click file to change &middot; Use commands below to query</span>`;
+  $('#stRows').textContent = data.total_rows + ' rows';
+  $('#stTime').textContent = fmtTime(data.elapsed_ms || 0);
+  $('#stMem').textContent = fmtMem(data.memory_bytes);
   renderTable(data.columns, data.dtypes, data.data, tw);
 }
 
@@ -276,9 +320,30 @@ function renderTable(cols, dtypes, data, container) {
   table.className = 'dt';
   const thead = document.createElement('thead');
   const tr = document.createElement('tr');
-  tr.innerHTML = '<th style="color:var(--text3);width:40px">#</th>' + cols.map((c, i) =>
-    `<th title="${esc(c)} (${esc(dtypes[i])})">${esc(c)}<span style="font-weight:400;color:var(--text3);text-transform:none;margin-left:4px;font-size:10px">${esc(dtypes[i])}</span></th>`
-  ).join('');
+  
+  // Row number column
+  const thNum = document.createElement('th');
+  thNum.style.cssText = 'color:var(--text3);width:40px';
+  thNum.textContent = '#';
+  tr.appendChild(thNum);
+  
+  // Data columns with resize handles
+  cols.forEach((c, i) => {
+    const th = document.createElement('th');
+    th.title = `${c} (${dtypes[i]})`;
+    th.style.width = '150px';
+    th.style.minWidth = '60px';
+    th.innerHTML = `${esc(c)}<span style="font-weight:400;color:var(--text3);text-transform:none;margin-left:4px;font-size:10px">${esc(dtypes[i])}</span>`;
+    
+    // Add resize handle
+    const handle = document.createElement('div');
+    handle.className = 'col-resize';
+    handle.addEventListener('mousedown', (e) => initResize(e, th));
+    th.appendChild(handle);
+    
+    tr.appendChild(th);
+  });
+  
   thead.appendChild(tr);
   table.appendChild(thead);
   const tbody = document.createElement('tbody');
@@ -301,6 +366,33 @@ function renderTable(cols, dtypes, data, container) {
   });
   table.appendChild(tbody);
   container.appendChild(table);
+}
+
+function initResize(e, th) {
+  e.preventDefault();
+  e.stopPropagation();
+  const startX = e.pageX;
+  const startWidth = th.offsetWidth;
+  const handle = th.querySelector('.col-resize');
+  handle.classList.add('dragging');
+  
+  function doResize(e) {
+    const newWidth = Math.max(60, startWidth + (e.pageX - startX));
+    th.style.width = newWidth + 'px';
+  }
+  
+  function stopResize() {
+    handle.classList.remove('dragging');
+    document.removeEventListener('mousemove', doResize);
+    document.removeEventListener('mouseup', stopResize);
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  }
+  
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+  document.addEventListener('mousemove', doResize);
+  document.addEventListener('mouseup', stopResize);
 }
 
 async function runCmd() {
@@ -327,14 +419,17 @@ async function runCmd() {
     $('#resMeta').textContent = 'Error';
   } else if (data.type === 'text') {
     html += `<pre>${esc(data.text)}</pre>`;
-    $('#resMeta').innerHTML = '<span class="badge b-green">OK</span>';
+    $('#resMeta').innerHTML = `<span class="badge b-green">OK</span> <span class="meta-info"><span class="mi-item"><span class="mi-icon">&#x23F1;</span>${fmtTime(data.elapsed_ms || 0)}</span></span>`;
   } else if (data.type === 'table') {
     const meta = [];
     meta.push(`${data.total_rows} rows`);
     if (data.truncated) meta.push('truncated to 100');
-    $('#resMeta').innerHTML = `<span class="badge b-green">OK</span> <span style="font-size:11px;color:var(--text3)">${meta.join(' &middot; ')}</span>`;
+    $('#resMeta').innerHTML = `<span class="badge b-green">OK</span> <span style="font-size:12px;color:var(--text3)">${meta.join(' &middot; ')}</span> <span class="meta-info"><span class="mi-item"><span class="mi-icon">&#x23F1;</span>${fmtTime(data.elapsed_ms || 0)}</span><span class="mi-item"><span class="mi-icon">&#x1F4BE;</span>${fmtMem(data.memory_bytes)}</span></span>`;
     html += '<div id="resTable"></div>';
   }
+  $('#stTime').textContent = fmtTime(data.elapsed_ms || 0);
+  if (data.memory_bytes) $('#stMem').textContent = fmtMem(data.memory_bytes);
+  if (data.type === 'table') $('#stRows').textContent = data.total_rows + ' rows';
   $('#resBody').innerHTML = html;
   if (data.type === 'table') {
     renderTable(data.columns, data.dtypes, data.data, $('#resTable'));

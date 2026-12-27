@@ -2,6 +2,7 @@ import http.server
 import json
 import os
 import sys
+import time
 import urllib.parse
 import threading
 
@@ -162,15 +163,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not path or not os.path.isfile(path):
             return self._json({"error": f"File not found: {path}"}, 404)
         try:
+            t0 = time.perf_counter()
             lf = pl.scan_parquet(path)
             schema = lf.collect_schema()
             df = lf.head(n).collect()
+            elapsed = time.perf_counter() - t0
+            mem_bytes = df.estimated_size()
             self._json({
                 "columns": df.columns,
                 "dtypes": [str(d) for d in df.dtypes],
                 "data": df.to_dicts(),
                 "total_rows": len(df),
                 "schema": {k: str(v) for k, v in schema.items()},
+                "elapsed_ms": round(elapsed * 1000, 2),
+                "memory_bytes": mem_bytes,
             })
         except Exception as e:
             self._json({"error": str(e)}, 400)
@@ -188,7 +194,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             has_collect = "collect" in lower
             warn = has_collect and not has_filter
 
+            t0 = time.perf_counter()
             result = _execute_lazy(scan_path, commands)
+            elapsed = time.perf_counter() - t0
+            result["elapsed_ms"] = round(elapsed * 1000, 2)
+            
+            if result.get("type") == "table" and result.get("data"):
+                df = pl.DataFrame(result["data"])
+                result["memory_bytes"] = df.estimated_size()
+            
             if warn:
                 result["warning"] = "No filter/head/limit detected. collect loads all matching data into memory."
             self._json(result)
