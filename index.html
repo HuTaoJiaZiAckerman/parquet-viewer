@@ -66,6 +66,10 @@ body{font-family:Consolas,'Courier New',monospace;background:var(--bg);color:var
 .split:hover,.split.dragging{background:var(--accent)}
 .split::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:40px;border-radius:2px;background:var(--border);transition:background .2s}
 .split:hover::after{background:var(--accent)}
+.split-h{height:6px;background:transparent;cursor:row-resize;position:relative;flex-shrink:0;z-index:10;transition:background .2s}
+.split-h:hover,.split-h.dragging{background:var(--accent)}
+.split-h::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:4px;border-radius:2px;background:var(--border);transition:background .2s}
+.split-h:hover::after{background:var(--accent)}
 
 .content{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
 .info{padding:8px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text2);background:var(--surface2);flex-shrink:0;flex-wrap:wrap}
@@ -89,14 +93,14 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
 .empty .ei{font-size:48px;opacity:.5}
 .empty .et{font-size:14px}
 
-.cmd{border-top:1px solid var(--border);background:var(--sidebar-bg);flex-shrink:0}
-.cmd-head{padding:6px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
+.cmd{border-top:1px solid var(--border);background:var(--sidebar-bg);flex-shrink:0;height:200px;display:flex;flex-direction:column}
+.cmd-head{padding:6px 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);flex-shrink:0}
 .cmd-head .pl{color:var(--accent);font-family:Consolas,'Courier New',monospace;font-size:13px;font-weight:600}
 .cmd-head .sp{flex:1;font-size:11px;color:var(--text3);font-family:Consolas,'Courier New',monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmd-textarea{width:100%;min-height:100px;max-height:250px;padding:12px 16px;background:var(--bg);border:none;border-bottom:1px solid var(--border);color:var(--text);font-family:Consolas,'Courier New',monospace;font-size:14px;line-height:1.7;resize:vertical;outline:none;overflow:auto;tab-size:4}
+.cmd-textarea{flex:1;width:100%;padding:12px 16px;background:var(--bg);border:none;border-bottom:1px solid var(--border);color:var(--text);font-family:Consolas,'Courier New',monospace;font-size:14px;line-height:1.7;resize:none;outline:none;overflow:auto;tab-size:4}
 .cmd-textarea:focus{background:var(--surface)}
 .cmd-textarea::placeholder{color:var(--text3)}
-.cmd-foot{padding:4px 16px 8px;display:flex;align-items:center;gap:8px}
+.cmd-foot{padding:4px 16px 8px;display:flex;align-items:center;gap:8px;flex-shrink:0}
 .btn{padding:4px 14px;border-radius:6px;border:none;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s cubic-bezier(.4,0,.2,1)}
 .btn-p{background:var(--accent);color:#1e1e2e}
 .btn-p:hover{filter:brightness(1.1);transform:translateY(-1px)}
@@ -139,7 +143,7 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
     <div class="tree" id="tree"><div class="empty" style="height:auto;padding:40px 0"><div class="ei">&#x1F4C2;</div><div class="et">Click Browse or enter a directory path<br>and press Enter</div></div></div>
   </div>
   <div class="split" id="split"></div>
-  <div class="content">
+  <div class="content" id="contentArea">
     <div class="info" id="info" style="display:none"></div>
     <div class="tw" id="tw">
       <div class="empty" id="placeholder">
@@ -149,8 +153,8 @@ td.num{font-family:Consolas,'Courier New',monospace;font-size:12px}
     </div>
   </div>
 </div>
-
-<div class="cmd">
+<div class="split-h" id="splitH"></div>
+<div class="cmd" id="cmdArea">
   <div class="cmd-head">
     <span class="pl">&gt;</span>
     <span class="sp" id="scanInfo">no file selected</span>
@@ -366,6 +370,39 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('mouseup', () => {
   if (dragging) { dragging = false; split.classList.remove('dragging'); document.body.style.cursor = ''; document.body.style.userSelect = ''; }
+});
+
+// Horizontal split bar (between content and command area)
+const splitH = $('#splitH');
+let draggingH = false;
+splitH.addEventListener('mousedown', (e) => {
+  draggingH = true;
+  splitH.classList.add('dragging');
+  document.body.style.cursor = 'row-resize';
+  document.body.style.userSelect = 'none';
+  e.preventDefault();
+});
+document.addEventListener('mousemove', (e) => {
+  if (!draggingH) return;
+  const contentArea = $('#contentArea');
+  const cmdArea = $('#cmdArea');
+  const resArea = $('#res');
+  const totalH = window.innerHeight;
+  const titlebarH = 44;
+  const availH = totalH - titlebarH;
+  // Command area height: from cursor to bottom
+  const cmdH = Math.max(120, Math.min(availH - 100, totalH - e.clientY));
+  cmdArea.style.height = cmdH + 'px';
+  cmdArea.style.flexShrink = '0';
+  contentArea.style.flex = '1';
+  // Adjust result area
+  if (resArea.style.display !== 'none') {
+    const resH = Math.max(80, Math.min(300, cmdH * 0.5));
+    resArea.style.maxHeight = resH + 'px';
+  }
+});
+document.addEventListener('mouseup', () => {
+  if (draggingH) { draggingH = false; splitH.classList.remove('dragging'); document.body.style.cursor = ''; document.body.style.userSelect = ''; }
 });
 
 $('#rootIn').addEventListener('keydown', (e) => {
